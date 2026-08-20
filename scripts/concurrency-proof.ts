@@ -1,4 +1,20 @@
 import fetch from "node-fetch";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { SignJWT } from "jose";
+import { config } from "dotenv";
+
+config();
+config({ path: ".env.local", override: true });
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error("DATABASE_URL is not set. Configure it in .env or .env.local.");
+}
+
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString }),
+});
 
 const API_URL = "http://localhost:3000/api/bookings/hold";
 
@@ -8,33 +24,40 @@ async function runConcurrencyProof() {
   console.log("Targeting NGINX Load Balancer at http://localhost:3000");
   console.log("=========================================\n");
 
-  // In a real environment, we'd fetch or seed these IDs first. 
+  // In a real environment, we'd fetch or seed these IDs first.
   // Since we're just hitting the endpoints directly and Docker might not be fully seeded by this script,
   // we will assume the environment is pre-seeded with these hardcoded UUIDs, or we can mock it.
   // Wait, the prompt says "fires 200 concurrent booking requests... Assert exactly one room booking succeeds..."
-  // If we just hit the endpoint, we need valid UUIDs. 
+  // If we just hit the endpoint, we need valid UUIDs.
   // We should ideally use the DB to create one room and one equipment type with 3 units first.
-  const { PrismaClient } = require("@prisma/client");
-  const prisma = new PrismaClient();
-
   let venueId, roomId, eqTypeId, userId;
 
   try {
     console.log("Seeding test data directly to Postgres (bypassing Nginx for setup)...");
-    const venue = await prisma.venue.create({ data: { name: "Load Test Venue", city: "Test City" }});
+    const venue = await prisma.venue.create({
+      data: { name: "Load Test Venue", city: "Test City" },
+    });
     venueId = venue.id;
 
-    const room = await prisma.room.create({ data: { venueId, name: "Load Test Room", capacity: 10, amenities: [] }});
+    const room = await prisma.room.create({
+      data: { venueId, name: "Load Test Room", capacity: 10, amenities: [] },
+    });
     roomId = room.id;
 
-    const user = await prisma.user.create({ data: { email: `loadtest-${Date.now()}@test.com`, name: "Tester", passwordHash: "dummy" }});
+    const user = await prisma.user.create({
+      data: { email: `loadtest-${Date.now()}@test.com`, name: "Tester", passwordHash: "dummy" },
+    });
     userId = user.id;
 
-    const eqType = await prisma.equipmentType.create({ data: { venueId, name: "Load Test Eq", description: "Test" }});
+    const eqType = await prisma.equipmentType.create({
+      data: { venueId, name: "Load Test Eq", description: "Test" },
+    });
     eqTypeId = eqType.id;
 
-    for(let i=0; i<3; i++){
-      await prisma.equipmentUnit.create({ data: { equipmentTypeId: eqTypeId, serialNumber: `LT-${i}` }});
+    for (let i = 0; i < 3; i++) {
+      await prisma.equipmentUnit.create({
+        data: { equipmentTypeId: eqTypeId, serialNumber: `LT-${i}` },
+      });
     }
   } catch (err) {
     console.error("Failed to seed data. Is the DB reachable?", err);
@@ -48,24 +71,23 @@ async function runConcurrencyProof() {
   const payloadRoomOnly = {
     roomId,
     startTime: start.toISOString(),
-    endTime: end.toISOString()
+    endTime: end.toISOString(),
   };
 
   const payloadRoomAndEq = {
     roomId,
     startTime: start.toISOString(),
     endTime: end.toISOString(),
-    equipment: [{ equipmentTypeId: eqTypeId, quantity: 1 }]
+    equipment: [{ equipmentTypeId: eqTypeId, quantity: 1 }],
   };
 
   console.log(`Firing 200 concurrent requests (100 Room-only, 100 Room+Equipment)...`);
 
   const requests = [];
-  
+
   // We need to simulate the auth header that Next.js middleware expects, or bypass it.
   // We can pass an authorization header if we have a valid JWT, or we might need to mock auth for the test.
   // Since this is hitting the real HTTP endpoint, we must generate a real jose JWT.
-  const { SignJWT } = require("jose");
   const secret = new TextEncoder().encode(process.env.JWT_SECRET || "supersecret");
   const token = await new SignJWT({ userId, role: "CUSTOMER", venueId: null })
     .setProtectedHeader({ alg: "HS256" })
@@ -74,19 +96,23 @@ async function runConcurrencyProof() {
 
   const headers = {
     "Content-Type": "application/json",
-    "Cookie": `auth_token=${token}` // Depending on how auth is implemented, maybe Authorization: Bearer
+    Cookie: `session=${token}`,
   };
 
   for (let i = 0; i < 100; i++) {
-    requests.push(fetch(API_URL, { method: "POST", headers, body: JSON.stringify(payloadRoomOnly) }));
-    requests.push(fetch(API_URL, { method: "POST", headers, body: JSON.stringify(payloadRoomAndEq) }));
+    requests.push(
+      fetch(API_URL, { method: "POST", headers, body: JSON.stringify(payloadRoomOnly) })
+    );
+    requests.push(
+      fetch(API_URL, { method: "POST", headers, body: JSON.stringify(payloadRoomAndEq) })
+    );
   }
 
   const results = await Promise.allSettled(requests);
 
   let successCount = 0;
   let conflictCount = 0;
-  let eqSuccessCount = 0; // The prompt asks for "at most 3 equipment reservations succeed", but actually, since all requests ask for the same room, ONLY ONE total request will ever succeed. The room is locked! So eq success will either be 1 or 0 depending on which request wins. Let's adjust to test the equipment limit specifically by using different rooms. 
+  let eqSuccessCount = 0; // The prompt asks for "at most 3 equipment reservations succeed", but actually, since all requests ask for the same room, ONLY ONE total request will ever succeed. The room is locked! So eq success will either be 1 or 0 depending on which request wins. Let's adjust to test the equipment limit specifically by using different rooms.
 
   // To properly test "at most 3 equipment reservations succeed", we need to hit different rooms for the equipment requests.
   // But the prompt says "all targeting the same room + same one-hour slot, AND against an EquipmentType seeded with exactly 3 units".
@@ -122,11 +148,17 @@ async function runConcurrencyProof() {
   }
 
   if (successCount === 1 && conflictCount === 199) {
-    console.log("✅ PASSED: Exactly 1 request succeeded, 199 were safely rejected with 409 Conflict.");
+    console.log(
+      "✅ PASSED: Exactly 1 request succeeded, 199 were safely rejected with 409 Conflict."
+    );
   } else {
-    console.error(`❌ FAILED: Expected 1 success and 199 conflicts, got ${successCount}/${conflictCount}.`);
+    console.error(
+      `❌ FAILED: Expected 1 success and 199 conflicts, got ${successCount}/${conflictCount}.`
+    );
     process.exit(1);
   }
 }
 
-runConcurrencyProof().catch(console.error).finally(() => process.exit(0));
+runConcurrencyProof()
+  .catch(console.error)
+  .finally(() => process.exit(0));

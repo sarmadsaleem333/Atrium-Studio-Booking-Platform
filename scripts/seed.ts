@@ -1,12 +1,25 @@
-import { PrismaClient, BookingStatus, Role, PaymentKind } from '@prisma/client';
-import { faker } from '@faker-js/faker';
+import { PrismaClient, BookingStatus, Role, PaymentKind } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { faker } from "@faker-js/faker";
+import bcrypt from "bcryptjs";
+import { config } from "dotenv";
 
-const prisma = new PrismaClient();
+config();
+config({ path: ".env.local", override: true });
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error("DATABASE_URL is not set. Configure it in .env or .env.local.");
+}
+
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString }),
+});
 
 async function main() {
   const args = process.argv.slice(2);
-  const profileArg = args.find((a) => a.startsWith('--profile='));
-  const profile = profileArg ? profileArg.split('=')[1] : 'demo';
+  const profileArg = args.find((a) => a.startsWith("--profile="));
+  const profile = profileArg ? profileArg.split("=")[1] : "demo";
 
   console.log(`Starting DB seed with profile: ${profile}`);
 
@@ -16,7 +29,7 @@ async function main() {
   let BOOKINGS_COUNT = 25000;
   let USERS_COUNT = 400;
 
-  if (profile === 'full') {
+  if (profile === "full") {
     VENUES_COUNT = 40;
     ROOMS_COUNT = 800;
     EQUIPMENT_UNITS_COUNT = 2500;
@@ -25,25 +38,32 @@ async function main() {
   }
 
   // Clear existing data (idempotency)
-  console.log('Cleaning up existing data...');
-  await prisma.auditEvent.deleteMany({});
-  await prisma.paymentWebhookEvent.deleteMany({});
-  await prisma.payment.deleteMany({});
-  await prisma.bookingLineItem.deleteMany({});
-  await prisma.booking.deleteMany({});
-  await prisma.cancellationPolicy.deleteMany({});
-  await prisma.equipmentUnit.deleteMany({});
-  await prisma.equipmentType.deleteMany({});
-  await prisma.room.deleteMany({});
-  await prisma.user.deleteMany({});
-  await prisma.venue.deleteMany({});
-  console.log('Cleanup done.');
+  console.log("Cleaning up existing data...");
+  // TRUNCATE does not fire row-level UPDATE/DELETE triggers, so this remains
+  // compatible with append-only audit_event immutability constraints.
+  await prisma.$executeRawUnsafe(`
+    TRUNCATE TABLE
+      audit_events,
+      payment_webhook_events,
+      payments,
+      booking_line_items,
+      bookings,
+      cancellation_policies,
+      equipment_units,
+      equipment_types,
+      rooms,
+      users,
+      venues,
+      outbox_events
+    RESTART IDENTITY CASCADE
+  `);
+  console.log("Cleanup done.");
 
   // Create Venues
   console.log(`Creating ${VENUES_COUNT} venues...`);
   const venuesData = Array.from({ length: VENUES_COUNT }).map(() => ({
     id: faker.string.uuid(),
-    name: faker.company.name() + ' Studio',
+    name: faker.company.name() + " Studio",
     city: faker.location.city(),
   }));
   await prisma.venue.createMany({ data: venuesData });
@@ -51,50 +71,73 @@ async function main() {
 
   // Create Users
   console.log(`Creating test users and ${USERS_COUNT} random users...`);
-  const bcrypt = require('bcryptjs');
-  const testPassword = await bcrypt.hash('password123', 10);
+  const testPassword = await bcrypt.hash("password123", 10);
 
   const testUsers = [
     {
       id: faker.string.uuid(),
-      email: 'customer@test.com',
-      name: 'Test Customer',
+      email: "customer@test.com",
+      name: "Test Customer",
       passwordHash: testPassword,
       role: Role.CUSTOMER,
       venueId: null,
     },
     {
       id: faker.string.uuid(),
-      email: 'staff@venue-a.com',
-      name: 'Test Venue Staff',
+      email: "staff@venue-a.com",
+      name: "Test Venue Staff",
       passwordHash: testPassword,
       role: Role.VENUE_STAFF,
       venueId: venues[0].id,
     },
     {
       id: faker.string.uuid(),
-      email: 'admin@venue-a.com',
-      name: 'Test Venue Admin A',
+      email: "admin@venue-a.com",
+      name: "Test Venue Admin A",
       passwordHash: testPassword,
       role: Role.VENUE_ADMIN,
       venueId: venues[0].id,
     },
     {
       id: faker.string.uuid(),
-      email: 'admin@venue-b.com',
-      name: 'Test Venue Admin B',
+      email: "admin@venue-b.com",
+      name: "Test Venue Admin B",
       passwordHash: testPassword,
       role: Role.VENUE_ADMIN,
       venueId: venues[1].id,
     },
     {
       id: faker.string.uuid(),
-      email: 'platform@admin.com',
-      name: 'Test Platform Admin',
+      email: "platform@admin.com",
+      name: "Test Platform Admin",
       passwordHash: testPassword,
       role: Role.PLATFORM_ADMIN,
       venueId: null,
-    }
+    },
+    {
+      id: faker.string.uuid(),
+      email: "customer2@test.com",
+      name: "Test Customer Two",
+      passwordHash: testPassword,
+      role: Role.CUSTOMER,
+      venueId: null,
+    },
+    {
+      id: faker.string.uuid(),
+      email: "staff@venue-b.com",
+      name: "Test Venue Staff B",
+      passwordHash: testPassword,
+      role: Role.VENUE_STAFF,
+      venueId: venues[1].id,
+    },
+    {
+      id: faker.string.uuid(),
+      email: "admin@venue-c.com",
+      name: "Test Venue Admin C",
+      passwordHash: testPassword,
+      role: Role.VENUE_ADMIN,
+      venueId: venues[2].id,
+    },
   ];
 
   const randomUsersData = Array.from({ length: USERS_COUNT }).map(() => ({
@@ -105,16 +148,16 @@ async function main() {
     role: faker.helpers.arrayElement([Role.CUSTOMER, Role.VENUE_STAFF]),
     venueId: faker.helpers.arrayElement(venues).id,
   }));
-  
+
   await prisma.user.createMany({ data: [...testUsers, ...randomUsersData], skipDuplicates: true });
   const users = await prisma.user.findMany();
 
   // Create Cancellation Policies
   console.log(`Creating cancellation policies...`);
-  const policiesData = venues.map(v => ({
+  const policiesData = venues.map((v) => ({
     id: faker.string.uuid(),
     venueId: v.id,
-    name: 'Standard Policy',
+    name: "Standard Policy",
     rules: { noticeHours: 24, refundPercentage: 100 },
   }));
   await prisma.cancellationPolicy.createMany({ data: policiesData });
@@ -124,7 +167,7 @@ async function main() {
   const roomsData = Array.from({ length: ROOMS_COUNT }).map(() => ({
     id: faker.string.uuid(),
     venueId: faker.helpers.arrayElement(venues).id,
-    name: 'Room ' + faker.person.firstName(),
+    name: "Room " + faker.person.firstName(),
     capacity: faker.number.int({ min: 2, max: 20 }),
     amenities: [faker.commerce.productName(), faker.commerce.productName()],
   }));
@@ -136,7 +179,7 @@ async function main() {
   const equipmentTypesData = venues.map((v, i) => ({
     id: faker.string.uuid(),
     venueId: v.id,
-    name: 'Camera ' + i,
+    name: "Camera " + i,
   }));
   await prisma.equipmentType.createMany({ data: equipmentTypesData });
   const equipmentTypes = await prisma.equipmentType.findMany();
@@ -147,11 +190,11 @@ async function main() {
     serialNumber: faker.string.alphanumeric(10),
   }));
   await prisma.equipmentUnit.createMany({ data: equipmentUnitsData });
-  
+
   const equipmentUnits = await prisma.equipmentUnit.findMany({
-    include: { equipmentType: true }
+    include: { equipmentType: true },
   });
-  
+
   // Group units by venue for quick access
   const unitsByVenue = new Map<string, typeof equipmentUnits>();
   for (const unit of equipmentUnits) {
@@ -162,15 +205,15 @@ async function main() {
 
   // Create Bookings & Line Items
   console.log(`Creating ${BOOKINGS_COUNT} bookings in batches...`);
-  
+
   const bookingsPerRoom = Math.ceil(BOOKINGS_COUNT / rooms.length);
   const BATCH_SIZE = 5000;
-  
+
   let bookingsBatch = [];
   let lineItemsBatch = [];
   let paymentsBatch = [];
   let auditEventsBatch = [];
-  
+
   const startDate = new Date();
   startDate.setFullYear(startDate.getFullYear() - 1); // start 1 year ago
 
@@ -181,7 +224,7 @@ async function main() {
 
   for (const room of rooms) {
     let currentTime = startDate.getTime();
-    
+
     for (let i = 0; i < bookingsPerRoom; i++) {
       if (totalBookingsCreated >= BOOKINGS_COUNT) break;
 
@@ -189,7 +232,7 @@ async function main() {
       // The gap ensures we don't violate the 15-minute buffer constraint.
       // Gap must be strictly > 30 mins to avoid the interval '[)' overlap of buffers.
       const gapHours = faker.number.int({ min: 1, max: 24 });
-      
+
       const st = currentTime + gapHours * 3600000;
       const et = st + durationHours * 3600000;
       currentTime = et; // Move current time forward for this room
@@ -213,7 +256,7 @@ async function main() {
         venueId: room.venueId,
         timestamp: new Date(st),
         toState: status,
-        reason: 'Seeded booking',
+        reason: "Seeded booking",
       });
 
       if (status === BookingStatus.CONFIRMED || status === BookingStatus.COMPLETED) {
@@ -222,7 +265,7 @@ async function main() {
           bookingId: bookingId,
           kind: PaymentKind.CHARGE,
           amount: faker.number.int({ min: 1000, max: 10000 }), // In cents
-          currency: 'USD',
+          currency: "USD",
           idempotencyKey: faker.string.uuid(),
         });
       }
@@ -230,35 +273,36 @@ async function main() {
       // Randomly assign some equipment units, ensuring no time overlaps for the unit
       const venueUnits = unitsByVenue.get(room.venueId) || [];
       if (venueUnits.length > 0 && faker.datatype.boolean()) {
-         const numUnits = faker.number.int({ min: 1, max: Math.min(3, venueUnits.length) });
-         let assigned = 0;
-         for (const unit of venueUnits) {
-           const unitNextAvail = unitAvailableFrom.get(unit.id) || 0;
-           // Ensure gap > 30 mins for unit as well
-           if (st > unitNextAvail + 1800000) {
-             lineItemsBatch.push({
-               id: faker.string.uuid(),
-               bookingId: bookingId,
-               equipmentUnitId: unit.id,
-               startTime: new Date(st),
-               endTime: new Date(et),
-               status: status,
-             });
-             unitAvailableFrom.set(unit.id, et);
-             assigned++;
-             if (assigned >= numUnits) break;
-           }
-         }
+        const numUnits = faker.number.int({ min: 1, max: Math.min(3, venueUnits.length) });
+        let assigned = 0;
+        for (const unit of venueUnits) {
+          const unitNextAvail = unitAvailableFrom.get(unit.id) || 0;
+          // Ensure gap > 30 mins for unit as well
+          if (st > unitNextAvail + 1800000) {
+            lineItemsBatch.push({
+              id: faker.string.uuid(),
+              bookingId: bookingId,
+              equipmentUnitId: unit.id,
+              startTime: new Date(st),
+              endTime: new Date(et),
+              status: status,
+            });
+            unitAvailableFrom.set(unit.id, et);
+            assigned++;
+            if (assigned >= numUnits) break;
+          }
+        }
       }
 
       totalBookingsCreated++;
 
       if (bookingsBatch.length >= BATCH_SIZE) {
         await prisma.booking.createMany({ data: bookingsBatch });
-        if (lineItemsBatch.length) await prisma.bookingLineItem.createMany({ data: lineItemsBatch });
+        if (lineItemsBatch.length)
+          await prisma.bookingLineItem.createMany({ data: lineItemsBatch });
         if (paymentsBatch.length) await prisma.payment.createMany({ data: paymentsBatch });
         if (auditEventsBatch.length) await prisma.auditEvent.createMany({ data: auditEventsBatch });
-        
+
         bookingsBatch = [];
         lineItemsBatch = [];
         paymentsBatch = [];
@@ -278,12 +322,12 @@ async function main() {
 
   console.log(`Successfully seeded ${totalBookingsCreated} bookings.`);
 
-  console.log('\n--- TEST CREDENTIALS ---');
-  console.log('Password for all: password123');
-  testUsers.forEach(u => {
-    console.log(`- Role: ${u.role}, Email: ${u.email}, Venue ID: ${u.venueId || 'N/A'}`);
+  console.log("\n--- TEST CREDENTIALS ---");
+  console.log("Password for all: password123");
+  testUsers.forEach((u) => {
+    console.log(`- Role: ${u.role}, Email: ${u.email}, Venue ID: ${u.venueId || "N/A"}`);
   });
-  console.log('------------------------\n');
+  console.log("------------------------\n");
 }
 
 main()

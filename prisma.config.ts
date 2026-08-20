@@ -10,7 +10,7 @@ import { config } from "dotenv";
 import { resolve } from "path";
 
 // Load .env then .env.local (Next.js convention). Later files override earlier ones.
-config({ path: resolve(process.cwd(), ".env") });
+config({ path: resolve(process.cwd(), ".env"), override: true });
 config({ path: resolve(process.cwd(), ".env.local"), override: true });
 
 import { defineConfig } from "prisma/config";

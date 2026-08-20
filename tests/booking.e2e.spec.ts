@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { bookingStateMachine } from "../lib/services/booking-state-machine";
 import { prisma } from "../lib/db";
 import { BookingStatus } from "@prisma/client";
@@ -13,17 +13,17 @@ describe("Booking State Machine E2E", () => {
   beforeAll(async () => {
     // Setup test data
     const venue = await prisma.venue.create({
-      data: { name: "E2E Test Venue", city: "Test City" }
+      data: { name: "E2E Test Venue", city: "Test City" },
     });
     venueId = venue.id;
 
     const room = await prisma.room.create({
-      data: { venueId, name: "E2E Test Room", capacity: 10, amenities: [] }
+      data: { venueId, name: "E2E Test Room", capacity: 10, amenities: [] },
     });
     roomId = room.id;
 
     const user = await prisma.user.create({
-      data: { email: `test-${uuidv4()}@example.com`, name: "E2E User", passwordHash: "dummy" }
+      data: { email: `test-${uuidv4()}@example.com`, name: "E2E User", passwordHash: "dummy" },
     });
     userId = user.id;
 
@@ -38,19 +38,10 @@ describe("Booking State Machine E2E", () => {
         venueId,
         startTime: start,
         endTime: end,
-        status: BookingStatus.HELD
-      }
+        status: BookingStatus.HELD,
+      },
     });
     bookingId = booking.id;
-  });
-
-  afterAll(async () => {
-    // Cleanup test data
-    await prisma.auditEvent.deleteMany({ where: { bookingId } });
-    await prisma.booking.deleteMany({ where: { id: bookingId } });
-    await prisma.room.deleteMany({ where: { id: roomId } });
-    await prisma.user.deleteMany({ where: { id: userId } });
-    await prisma.venue.deleteMany({ where: { id: venueId } });
   });
 
   it("should successfully traverse the happy path: hold -> submit payment -> confirm -> completed", async () => {
@@ -72,9 +63,9 @@ describe("Booking State Machine E2E", () => {
     // Verify audit events
     const auditEvents = await prisma.auditEvent.findMany({
       where: { bookingId },
-      orderBy: { timestamp: "asc" }
+      orderBy: { timestamp: "asc" },
     });
-    
+
     expect(auditEvents.length).toBe(3);
     expect(auditEvents[0].toState).toBe(BookingStatus.PENDING_PAYMENT);
     expect(auditEvents[1].toState).toBe(BookingStatus.CONFIRMED);

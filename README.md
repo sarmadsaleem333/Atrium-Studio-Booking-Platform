@@ -4,14 +4,14 @@ A production-grade booking platform for a network of creative studios. Built on 
 
 ## Stack
 
-| Layer | Technology |
-|---|---|
-| Frontend + API | Next.js 16 (App Router), TypeScript |
-| ORM | Prisma |
-| Database | PostgreSQL — local via Docker, production via Neon (free tier) |
-| Validation | Zod |
-| Testing | Vitest (unit/integration), k6 (load) |
-| CI | GitHub Actions |
+| Layer          | Technology                                                              |
+| -------------- | ----------------------------------------------------------------------- |
+| Frontend + API | Next.js 16 (App Router), TypeScript                                     |
+| ORM            | Prisma                                                                  |
+| Database       | PostgreSQL — local install (or Docker), production via Neon (free tier) |
+| Validation     | Zod                                                                     |
+| Testing        | Vitest (unit/integration), k6 (load)                                    |
+| CI             | GitHub Actions                                                          |
 
 ## Key Correctness Guarantees
 
@@ -26,7 +26,7 @@ A production-grade booking platform for a network of creative studios. Built on 
 ### Prerequisites
 
 - Node.js 20+
-- Docker (for local Postgres)
+- PostgreSQL running locally (default `localhost:5432`)
 - `npm`
 
 ### Setup
@@ -35,14 +35,19 @@ A production-grade booking platform for a network of creative studios. Built on 
 # Install dependencies
 npm install
 
-# Start local Postgres
-docker compose -f docker/docker-compose.yml up -d
+# Ensure local PostgreSQL is running
+# and that DATABASE_URL in .env points to your local instance.
+# Default in this repo:
+# postgresql://postgres:password123@localhost:5432/atrium?schema=public
+
+# Create DB once (if needed)
+createdb -U postgres atrium
 
 # Run Prisma migrations
 npx prisma migrate dev
 
 # Seed the database
-npx ts-node scripts/seed.ts
+npm run db:seed
 
 # Start dev server
 npm run dev

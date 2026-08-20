@@ -227,7 +227,7 @@ ALTER TABLE "bookings"
   ADD CONSTRAINT no_room_overlap
   EXCLUDE USING gist (
     room_id WITH =,
-    tstzrange(start_time - interval '15 minutes', end_time + interval '15 minutes', '[)') WITH &&
+        tstzrange(start_time, end_time, '[)') WITH &&
   )
   WHERE (status IN ('HELD', 'PENDING_PAYMENT', 'CONFIRMED'));
 
@@ -235,7 +235,7 @@ ALTER TABLE "booking_line_items"
   ADD CONSTRAINT no_unit_overlap
   EXCLUDE USING gist (
     equipment_unit_id WITH =,
-    tstzrange(start_time - interval '15 minutes', end_time + interval '15 minutes', '[)') WITH &&
+        tstzrange(start_time, end_time, '[)') WITH &&
   )
   WHERE (status IN ('HELD', 'PENDING_PAYMENT', 'CONFIRMED'));
 
