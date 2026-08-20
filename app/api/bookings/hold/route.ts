@@ -8,10 +8,15 @@ const holdRequestSchema = z.object({
   roomId: z.string().uuid(),
   startTime: z.string().datetime(),
   endTime: z.string().datetime(),
-  equipment: z.array(z.object({
-    equipmentTypeId: z.string().uuid(),
-    quantity: z.number().int().positive()
-  })).optional()
+  timeZoneOffsetMinutes: z.number().int().min(-840).max(840).optional(),
+  equipment: z
+    .array(
+      z.object({
+        equipmentTypeId: z.string().uuid(),
+        quantity: z.number().int().positive(),
+      })
+    )
+    .optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -21,23 +26,40 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parseResult = holdRequestSchema.safeParse(body);
     if (!parseResult.success) {
-      return NextResponse.json({ error: "Invalid request payload", details: parseResult.error.format() }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid request payload", details: parseResult.error.format() },
+        { status: 400 }
+      );
     }
 
-    const { roomId, startTime, endTime, equipment = [] } = parseResult.data;
+    const {
+      roomId,
+      startTime,
+      endTime,
+      timeZoneOffsetMinutes = 0,
+      equipment = [],
+    } = parseResult.data;
     const start = new Date(startTime);
     const end = new Date(endTime);
+    const startLocal = new Date(start.getTime() - timeZoneOffsetMinutes * 60 * 1000);
+    const endLocal = new Date(end.getTime() - timeZoneOffsetMinutes * 60 * 1000);
 
     // Validate 30-min increments
-    if (start.getMinutes() % 30 !== 0 || end.getMinutes() % 30 !== 0) {
-      return NextResponse.json({ error: "Bookings must be in 30-minute increments" }, { status: 400 });
+    if (startLocal.getUTCMinutes() % 30 !== 0 || endLocal.getUTCMinutes() % 30 !== 0) {
+      return NextResponse.json(
+        { error: "Bookings must be in 30-minute increments" },
+        { status: 400 }
+      );
     }
 
     // Validate 1-8 hour duration
     const durationMs = end.getTime() - start.getTime();
     const durationHours = durationMs / (1000 * 60 * 60);
     if (durationHours < 1 || durationHours > 8) {
-      return NextResponse.json({ error: "Booking duration must be between 1 and 8 hours" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Booking duration must be between 1 and 8 hours" },
+        { status: 400 }
+      );
     }
 
     // Validate advance window (1 hour to 90 days ahead)
@@ -45,14 +67,20 @@ export async function POST(req: NextRequest) {
     const minStart = new Date(now.getTime() + 60 * 60 * 1000); // 1 hour ahead
     const maxStart = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000); // 90 days ahead
     if (start < minStart || start > maxStart) {
-      return NextResponse.json({ error: "Booking must be made between 1 hour and 90 days in advance" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Booking must be made between 1 hour and 90 days in advance" },
+        { status: 400 }
+      );
     }
 
     // Validate venue operating hours (08:00 to 22:00 local)
-    const startHour = start.getUTCHours();
-    const endHour = end.getUTCHours();
-    if (startHour < 8 || endHour > 22 || (endHour === 22 && end.getUTCMinutes() > 0)) {
-      return NextResponse.json({ error: "Booking must be within operating hours (08:00 - 22:00)" }, { status: 400 });
+    const startHour = startLocal.getUTCHours();
+    const endHour = endLocal.getUTCHours();
+    if (startHour < 8 || endHour > 22 || (endHour === 22 && endLocal.getUTCMinutes() > 0)) {
+      return NextResponse.json(
+        { error: "Booking must be within operating hours (08:00 - 22:00)" },
+        { status: 400 }
+      );
     }
 
     // Verify room exists and get its venue
@@ -63,7 +91,7 @@ export async function POST(req: NextRequest) {
 
     // Tenant isolation: if user is venue staff, ensure they have access
     if (auth.venueId && auth.venueId !== room.venueId) {
-      return NextResponse.json({ error: "Room not found" }, { status: 404 }); 
+      return NextResponse.json({ error: "Room not found" }, { status: 404 });
     }
 
     try {
@@ -82,7 +110,7 @@ export async function POST(req: NextRequest) {
 
         // 2. Allocate equipment using SKIP LOCKED
         for (const eq of equipment) {
-          const availableUnits = await tx.$queryRaw<Array<{id: string}>>`
+          const availableUnits = await tx.$queryRaw<Array<{ id: string }>>`
             SELECT id FROM equipment_units 
             WHERE equipment_type_id = ${eq.equipmentTypeId}::uuid 
             AND NOT EXISTS (
@@ -108,7 +136,7 @@ export async function POST(req: NextRequest) {
                 startTime: start,
                 endTime: end,
                 status: BookingStatus.HELD,
-              }
+              },
             });
           }
         }
@@ -128,13 +156,25 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json(result, { status: 201 });
-    } catch (error: any) {
-      if (error.code === "P2010" || error.code === "23P01" || error.message.includes("23P01") || error.message === "INSUFFICIENT_EQUIPMENT") {
-        return NextResponse.json({ error: "Conflict: The requested room or equipment is unavailable." }, { status: 409 });
+    } catch (error: unknown) {
+      const errorRecord =
+        typeof error === "object" && error !== null ? (error as Record<string, unknown>) : {};
+      const errorCode = errorRecord.code;
+      const errorMessage =
+        error instanceof Error ? error.message : String(errorRecord.message ?? "");
+      if (
+        errorCode === "P2010" ||
+        errorCode === "23P01" ||
+        errorMessage.includes("23P01") ||
+        errorMessage === "INSUFFICIENT_EQUIPMENT"
+      ) {
+        return NextResponse.json(
+          { error: "Conflict: The requested room or equipment is unavailable." },
+          { status: 409 }
+        );
       }
-      throw error; 
+      throw error;
     }
-
   } catch (error) {
     console.error("Hold API Error:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });

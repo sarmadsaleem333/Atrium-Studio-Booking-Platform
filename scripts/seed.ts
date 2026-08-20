@@ -124,6 +124,22 @@ async function main() {
     },
     {
       id: faker.string.uuid(),
+      email: "customer3@test.com",
+      name: "Test Customer Three",
+      passwordHash: testPassword,
+      role: Role.CUSTOMER,
+      venueId: null,
+    },
+    {
+      id: faker.string.uuid(),
+      email: "customer4@test.com",
+      name: "Test Customer Four",
+      passwordHash: testPassword,
+      role: Role.CUSTOMER,
+      venueId: null,
+    },
+    {
+      id: faker.string.uuid(),
       email: "staff@venue-b.com",
       name: "Test Venue Staff B",
       passwordHash: testPassword,

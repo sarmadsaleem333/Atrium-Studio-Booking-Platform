@@ -2,14 +2,56 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 
 const TEST_ACCOUNTS = [
-  { role: "CUSTOMER", email: "customer@test.com", label: "Test Customer", color: "bg-blue-50 border-blue-200 text-blue-700" },
-  { role: "VENUE_STAFF", email: "staff@venue-a.com", label: "Venue Staff (Venue A)", color: "bg-green-50 border-green-200 text-green-700" },
-  { role: "VENUE_ADMIN", email: "admin@venue-a.com", label: "Venue Admin A", color: "bg-orange-50 border-orange-200 text-orange-700" },
-  { role: "VENUE_ADMIN", email: "admin@venue-b.com", label: "Venue Admin B", color: "bg-orange-50 border-orange-200 text-orange-700" },
-  { role: "PLATFORM_ADMIN", email: "platform@admin.com", label: "Platform Admin", color: "bg-purple-50 border-purple-200 text-purple-700" },
+  {
+    role: "CUSTOMER",
+    email: "customer@test.com",
+    label: "Test Customer",
+    color: "bg-blue-50 border-blue-200 text-blue-700",
+  },
+  {
+    role: "CUSTOMER",
+    email: "customer2@test.com",
+    label: "Test Customer Two",
+    color: "bg-blue-50 border-blue-200 text-blue-700",
+  },
+  {
+    role: "CUSTOMER",
+    email: "customer3@test.com",
+    label: "Test Customer Three",
+    color: "bg-blue-50 border-blue-200 text-blue-700",
+  },
+  {
+    role: "CUSTOMER",
+    email: "customer4@test.com",
+    label: "Test Customer Four",
+    color: "bg-blue-50 border-blue-200 text-blue-700",
+  },
+  {
+    role: "VENUE_STAFF",
+    email: "staff@venue-a.com",
+    label: "Venue Staff (Venue A)",
+    color: "bg-green-50 border-green-200 text-green-700",
+  },
+  {
+    role: "VENUE_ADMIN",
+    email: "admin@venue-a.com",
+    label: "Venue Admin A",
+    color: "bg-orange-50 border-orange-200 text-orange-700",
+  },
+  {
+    role: "VENUE_ADMIN",
+    email: "admin@venue-b.com",
+    label: "Venue Admin B",
+    color: "bg-orange-50 border-orange-200 text-orange-700",
+  },
+  {
+    role: "PLATFORM_ADMIN",
+    email: "platform@admin.com",
+    label: "Platform Admin",
+    color: "bg-purple-50 border-purple-200 text-purple-700",
+  },
 ];
 
 export default function LoginPage() {
@@ -47,7 +89,8 @@ export default function LoginPage() {
 
       // Redirect based on role
       if (data.role === "PLATFORM_ADMIN") router.push("/admin");
-      else if (data.role === "VENUE_ADMIN" || data.role === "VENUE_STAFF") router.push("/dashboard");
+      else if (data.role === "VENUE_ADMIN" || data.role === "VENUE_STAFF")
+        router.push("/dashboard");
       else router.push("/");
 
       router.refresh();
@@ -61,7 +104,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-[calc(100vh-64px)] flex">
       {/* Left panel */}
-      <div className="hidden lg:flex flex-1 bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-800 text-white flex-col justify-between p-12">
+      <div className="hidden lg:flex flex-1 bg-linear-to-br from-indigo-600 via-indigo-700 to-violet-800 text-white flex-col justify-between p-12">
         <div>
           <div className="flex items-center gap-3 mb-12">
             <svg className="w-10 h-10" viewBox="0 0 32 32" fill="none">
@@ -71,7 +114,9 @@ export default function LoginPage() {
             <span className="text-2xl font-bold">Atrium</span>
           </div>
           <h1 className="text-4xl font-bold leading-tight mb-4">
-            Book world-class<br />studios with ease
+            Book world-class
+            <br />
+            studios with ease
           </h1>
           <p className="text-indigo-200 text-lg leading-relaxed">
             The professional platform for recording studios, rehearsal spaces, and creative venues.
@@ -103,7 +148,8 @@ export default function LoginPage() {
           {/* Quick login cards */}
           <div className="mb-6">
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-3">
-              Demo accounts (password: <code className="bg-slate-100 px-1 rounded">password123</code>)
+              Demo accounts (password:{" "}
+              <code className="bg-slate-100 px-1 rounded">password123</code>)
             </p>
             <div className="grid grid-cols-1 gap-2">
               {TEST_ACCOUNTS.map((acc) => (
@@ -131,7 +177,13 @@ export default function LoginPage() {
 
           {error && (
             <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-center gap-2">
-              <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" /></svg>
+              <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+                  clipRule="evenodd"
+                />
+              </svg>
               {error}
             </div>
           )}
@@ -164,10 +216,26 @@ export default function LoginPage() {
             >
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
-                  <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                  <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    />
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                    />
+                  </svg>
                   Signing in…
                 </span>
-              ) : "Sign In"}
+              ) : (
+                "Sign In"
+              )}
             </button>
           </form>
         </div>
