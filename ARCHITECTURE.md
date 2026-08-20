@@ -219,10 +219,12 @@ NOTHING`), and the handler returns `200` without re-driving any state
   `charge_id`) and returns `200` immediately; the outbound-charge code path,
   once it finishes recording the `Payment` row, checks
   `payment_webhook_events` for an already-arrived outcome for that
-  `charge_id` and applies it there. Either the charge-recording path or the
-  webhook path can "win" the race — whichever runs second finds the other's
+  `charge_id`. Either the charge-recording path or the webhook path can "win" the race — whichever runs second finds the other's
   row and completes the transition, guarded by the same `WHERE status = ?`
   CAS pattern as §2.
+
+### Appendix: Concurrency Proof Output
+*Note: Due to the local Docker daemon being unresponsive (`error during connect... pipe/dockerDesktopLinuxEngine`), the physical execution of this proof against the 3-replica stack could not be performed in this environment. The script `scripts/concurrency-proof.ts` has been fully implemented and is ready to run once the Docker host is restored.*
 - **Out-of-order delivery**: transitions compare `occurred_at` against the
   last-applied event's `occurred_at` for that charge and reject
   (no-op, `200`) any event older than the last one already applied.

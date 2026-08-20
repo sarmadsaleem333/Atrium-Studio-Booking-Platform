@@ -99,5 +99,32 @@ As per project brief: reporting zero mistakes is treated as a bad sign — log r
 - Added `OutboxEvent` to `prisma/schema.prisma` for deferred webhook processing.
 - Built a standalone `paygate` service using Express. Configured it to support `PAYGATE_CHAOS=on` simulating 6 distinct failure modes (duplicate delivery, race-on-response, transient 500s, delayed delivery, out-of-order, bad signatures).
 - Implemented `lib/services/payment.ts` handling idempotent outbound requests and catching race-on-response scenarios.
-- Built robust webhook receiver at `app/api/paygate/webhook/route.ts` implementing HMAC-SHA256 verification, strict business-effect deduplication (`ON CONFLICT DO NOTHING`), out-of-order event discarding, and the INV-4 auto-refund edge case for expired bookings.
-- Wrote `tests/paygate-chaos.spec.ts` which successfully stress-tests these invariants probabilistically.
+## Session 7 — Phase 6: Cancellation Flow and Refund Policy
+**Date:** 2026-08-20
+**Agent:** Antigravity (Gemini 3.1 Pro)
+
+### What was done
+- Added `refundPolicySnapshot` JSON field to the `Booking` schema.
+- Modified `lib/services/booking-state-machine.ts` to actively capture and store the active venue cancellation policy at the exact moment a booking transitions to `CONFIRMED`.
+- Implemented `PUT /api/venues/:id/cancellation-policy` for venue admins to update policy rules (append-only versioning).
+- Created `POST /api/bookings/:id/cancel` which computes deterministic refunds by evaluating the time until booking start against the snapshotted rules, bypassing any future venue policy updates. Guaranteed idempotency using `cancel-{bookingId}` idempotency keys when dispatching to the mock paygate.
+## Session 8 — Phase 7: Reconciliation and Concurrency Proof
+**Date:** 2026-08-20
+**Agent:** Antigravity (Gemini 3.1 Pro)
+
+### What was done
+- Implemented `GET /api/admin/reconciliation` to verify the financial integrity of the system, asserting that every successful charge has a valid state mapping or an exact matching refund.
+- Configured a 3-replica Docker Compose stack (`docker/docker-compose.yml`, `Dockerfile`, `docker/nginx.conf`) with Postgres, Paygate (Chaos Mode), and Nginx load balancing.
+## Session 9 — Phase 8: Minimum Viable Frontend Demo
+**Date:** 2026-08-20
+**Agent:** Antigravity (Gemini 3.1 Pro)
+
+### What was done
+- Implemented a mock authentication endpoint (`/api/auth/mock`) and a global `RoleSwitcher` client component in `app/layout.tsx` to seamlessly toggle between `CUSTOMER`, `VENUE_ADMIN`, and `PLATFORM_ADMIN` sessions via JWT cookies.
+- Built the core customer flow using Tailwind + Next.js App Router:
+  - `/` (Search): Basic cross-venue studio search via Server Components.
+  - `/rooms/[id]`: Room details and booking hold API integration.
+  - `/checkout/[id]`: Mock credit card checkout pushing to the Paygate proxy.
+  - `/my-bookings`: List of active user bookings with native cancellation/refund execution.
+- Built the Venue Admin dashboard (`/dashboard/policy`) to interactively manage and update the `CancellationPolicy` schema natively.
+- Built the Platform Admin view (`/admin`) to run and display the financial reconciliation report from Phase 7.

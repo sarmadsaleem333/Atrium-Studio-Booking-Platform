@@ -16,10 +16,7 @@ const holdRequestSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = getAuthContext(req);
-    if (!auth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await getAuthContext();
 
     const body = await req.json();
     const parseResult = holdRequestSchema.safeParse(body);
@@ -85,7 +82,7 @@ export async function POST(req: NextRequest) {
 
         // 2. Allocate equipment using SKIP LOCKED
         for (const eq of equipment) {
-          const availableUnits = await tx.$queryRaw<{id: string}>[]`
+          const availableUnits = await tx.$queryRaw<Array<{id: string}>>`
             SELECT id FROM equipment_units 
             WHERE equipment_type_id = ${eq.equipmentTypeId}::uuid 
             AND NOT EXISTS (

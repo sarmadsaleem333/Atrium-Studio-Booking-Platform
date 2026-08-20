@@ -6,7 +6,13 @@
 // See DECISIONS.md entry #1 for why Prisma 7 was accepted despite
 // the version pin not being explicit in the brief.
 
-import "dotenv/config";
+import { config } from "dotenv";
+import { resolve } from "path";
+
+// Load .env then .env.local (Next.js convention). Later files override earlier ones.
+config({ path: resolve(process.cwd(), ".env") });
+config({ path: resolve(process.cwd(), ".env.local"), override: true });
+
 import { defineConfig } from "prisma/config";
 
 export default defineConfig({

@@ -13,15 +13,26 @@ async function performTransition(
   expectedStatus: BookingStatus,
   newStatus: BookingStatus,
   reason: string,
-  actorId?: string
+  actorId?: string,
+  snapshotData?: any
 ) {
   return await prisma.$transaction(async (tx) => {
     // 1. Issue raw UPDATE with CAS guard
-    const updated = await tx.$executeRaw`
-      UPDATE bookings 
-      SET status = ${newStatus}::"BookingStatus", updated_at = NOW() 
-      WHERE id = ${bookingId}::uuid AND status = ${expectedStatus}::"BookingStatus"
-    `;
+    let updated = 0;
+    
+    if (snapshotData !== undefined) {
+      updated = await tx.$executeRaw`
+        UPDATE bookings 
+        SET status = ${newStatus}::"BookingStatus", updated_at = NOW(), refund_policy_snapshot = ${JSON.stringify(snapshotData)}::jsonb
+        WHERE id = ${bookingId}::uuid AND status = ${expectedStatus}::"BookingStatus"
+      `;
+    } else {
+      updated = await tx.$executeRaw`
+        UPDATE bookings 
+        SET status = ${newStatus}::"BookingStatus", updated_at = NOW() 
+        WHERE id = ${bookingId}::uuid AND status = ${expectedStatus}::"BookingStatus"
+      `;
+    }
 
     // 2. Check affected row count
     if (updated === 0) {
@@ -45,8 +56,8 @@ export const bookingStateMachine = {
     return performTransition(bookingId, expectedStatus, BookingStatus.PENDING_PAYMENT, reason);
   },
 
-  async confirm(bookingId: string, expectedStatus: BookingStatus, reason: string = "Payment confirmed") {
-    return performTransition(bookingId, expectedStatus, BookingStatus.CONFIRMED, reason);
+  async confirm(bookingId: string, expectedStatus: BookingStatus, reason: string = "Payment confirmed", policySnapshot: any = null) {
+    return performTransition(bookingId, expectedStatus, BookingStatus.CONFIRMED, reason, undefined, policySnapshot);
   },
 
   async expire(bookingId: string, expectedStatus: BookingStatus, reason: string = "TTL elapsed") {

@@ -115,6 +115,7 @@ model Booking {
   startTime DateTime      @db.Timestamptz @map("start_time")
   endTime   DateTime      @db.Timestamptz @map("end_time")
   status    BookingStatus @default(HELD)
+  refundPolicySnapshot Json? @map("refund_policy_snapshot")
   createdAt DateTime      @default(now()) @map("created_at")
   updatedAt DateTime      @updatedAt @map("updated_at")
 

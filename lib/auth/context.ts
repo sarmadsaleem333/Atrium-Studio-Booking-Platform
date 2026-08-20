@@ -7,11 +7,15 @@ export type AuthContext = {
   venueId: string | null;
 };
 
+/**
+ * Reads the auth context injected by middleware (x-user-* headers).
+ * Throws if unauthenticated — API routes that call this are protected by middleware.
+ */
 export async function getAuthContext(): Promise<AuthContext> {
   const headerStore = await headers();
   const userId = headerStore.get('x-user-id');
   const role = headerStore.get('x-user-role') as Role;
-  const venueId = headerStore.get('x-user-venue-id');
+  const venueId = headerStore.get('x-user-venue-id') ?? null;
 
   if (!userId || !role) {
     throw new Error('Unauthenticated request reached getAuthContext');
@@ -22,37 +26,21 @@ export async function getAuthContext(): Promise<AuthContext> {
 
 /**
  * Returns a Prisma `where` clause fragment that enforces tenant isolation.
- * VENUE_ADMIN and VENUE_STAFF are strictly isolated to their assigned venue.
- * PLATFORM_ADMIN can access any venue (unless explicitly scoped elsewhere).
- * CUSTOMER scoping depends on the resource (they own their bookings, not venues),
- * but for venue queries, they can read any active venue.
  */
 export function withTenantIsolation(context: AuthContext) {
   if (context.role === Role.VENUE_ADMIN || context.role === Role.VENUE_STAFF) {
-    if (!context.venueId) {
-      throw new Error('Venue staff has no assigned venue');
-    }
+    if (!context.venueId) throw new Error('Venue staff has no assigned venue');
     return { venueId: context.venueId };
   }
-  
   if (context.role === Role.CUSTOMER) {
-    // Customers isolate by their own userId for personal data
     return { userId: context.userId };
   }
-
-  // PLATFORM_ADMIN gets no implicit venue filter (can see all)
   return {};
 }
 
-/**
- * Validates access to a specific target Venue UUID.
- * Useful for singleton checks like `GET /api/venues/[id]`
- */
-export function assertTenantAccess(context: AuthContext, targetVenueId: string) {
+export function assertTenantAccess(context: AuthContext, targetVenueId: string): boolean {
   if (context.role === Role.VENUE_ADMIN || context.role === Role.VENUE_STAFF) {
-    if (context.venueId !== targetVenueId) {
-      return false; // Will trigger 403 or 404
-    }
+    return context.venueId === targetVenueId;
   }
   return true;
 }

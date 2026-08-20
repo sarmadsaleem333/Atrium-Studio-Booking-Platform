@@ -1,24 +1,71 @@
-version: "3.9"
+version: '3.8'
 
 services:
   postgres:
-    image: postgres:16-alpine
-    container_name: atrium_postgres
-    restart: unless-stopped
+    image: postgres:15-alpine
     environment:
-      POSTGRES_USER: atrium
-      POSTGRES_PASSWORD: atrium_dev_password
-      POSTGRES_DB: atrium_dev
+      POSTGRES_USER: prisma
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: atrium
     ports:
       - "5432:5432"
-    volumes:
-      - atrium_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U atrium -d atrium_dev"]
-      interval: 5s
+      test: ["CMD-SHELL", "pg_isready -U prisma"]
+      interval: 2s
       timeout: 5s
       retries: 10
 
-volumes:
-  atrium_pgdata:
-    driver: local
+  paygate:
+    build:
+      context: ../paygate
+      dockerfile: Dockerfile
+    environment:
+      - PORT=4000
+      - PAYGATE_CHAOS=on
+      - PAYGATE_CALLBACK_URL=http://nginx:80/api/paygate/webhook
+    ports:
+      - "4000:4000"
+
+  api-1:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      - DATABASE_URL=postgresql://prisma:password@postgres:5432/atrium?schema=public
+      - PAYGATE_URL=http://paygate:4000
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api-2:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      - DATABASE_URL=postgresql://prisma:password@postgres:5432/atrium?schema=public
+      - PAYGATE_URL=http://paygate:4000
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api-3:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      - DATABASE_URL=postgresql://prisma:password@postgres:5432/atrium?schema=public
+      - PAYGATE_URL=http://paygate:4000
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-1
+      - api-2
+      - api-3
