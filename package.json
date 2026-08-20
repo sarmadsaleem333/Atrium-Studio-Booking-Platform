@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:worker": "ts-node --project tsconfig.json scripts/expire-holds.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

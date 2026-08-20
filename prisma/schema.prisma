@@ -204,3 +204,14 @@ model CancellationPolicy {
 
   @@map("cancellation_policies")
 }
+
+model OutboxEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  type      String
+  payload   Json
+  status    String   @default("PENDING")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("outbox_events")
+}
