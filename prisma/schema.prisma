@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  // url is provided in prisma.config.ts
+}
+
+enum Role {
+  CUSTOMER
+  VENUE_STAFF
+  VENUE_ADMIN
+  PLATFORM_ADMIN
+}
+
+enum BookingStatus {
+  HELD
+  PENDING_PAYMENT
+  CONFIRMED
+  COMPLETED
+  EXPIRED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentKind {
+  CHARGE
+  REFUND
+}
+
+model Venue {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  city      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  rooms               Room[]
+  equipmentTypes      EquipmentType[]
+  users               User[]
+  bookings            Booking[]
+  cancellationPolicies CancellationPolicy[]
+  auditEvents         AuditEvent[]
+
+  @@map("venues")
+}
+
+model Room {
+  id        String   @id @default(uuid()) @db.Uuid
+  venueId   String   @db.Uuid @map("venue_id")
+  name      String
+  capacity  Int
+  amenities String[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  venue    Venue     @relation(fields: [venueId], references: [id])
+  bookings Booking[]
+
+  @@map("rooms")
+}
+
+model EquipmentType {
+  id          String   @id @default(uuid()) @db.Uuid
+  venueId     String   @db.Uuid @map("venue_id")
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  venue Venue           @relation(fields: [venueId], references: [id])
+  units EquipmentUnit[]
+
+  @@map("equipment_types")
+}
+
+model EquipmentUnit {
+  id              String   @id @default(uuid()) @db.Uuid
+  equipmentTypeId String   @db.Uuid @map("equipment_type_id")
+  serialNumber    String?  @map("serial_number")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  equipmentType EquipmentType     @relation(fields: [equipmentTypeId], references: [id])
+  lineItems     BookingLineItem[]
+
+  @@map("equipment_units")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  role         Role     @default(CUSTOMER)
+  venueId   String?  @db.Uuid @map("venue_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  venue       Venue?       @relation(fields: [venueId], references: [id])
+  bookings    Booking[]
+  auditEvents AuditEvent[]
+
+  @@map("users")
+}
+
+model Booking {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @db.Uuid @map("user_id")
+  roomId    String        @db.Uuid @map("room_id")
+  venueId   String        @db.Uuid @map("venue_id")
+  startTime DateTime      @db.Timestamptz @map("start_time")
+  endTime   DateTime      @db.Timestamptz @map("end_time")
+  status    BookingStatus @default(HELD)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  user        User              @relation(fields: [userId], references: [id])
+  room        Room              @relation(fields: [roomId], references: [id])
+  venue       Venue             @relation(fields: [venueId], references: [id])
+  lineItems   BookingLineItem[]
+  payments    Payment[]
+  auditEvents AuditEvent[]
+
+  @@map("bookings")
+}
+
+model BookingLineItem {
+  id              String        @id @default(uuid()) @db.Uuid
+  bookingId       String        @db.Uuid @map("booking_id")
+  equipmentUnitId String        @db.Uuid @map("equipment_unit_id")
+  startTime       DateTime      @db.Timestamptz @map("start_time")
+  endTime         DateTime      @db.Timestamptz @map("end_time")
+  status          BookingStatus @default(HELD)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  booking       Booking       @relation(fields: [bookingId], references: [id])
+  equipmentUnit EquipmentUnit @relation(fields: [equipmentUnitId], references: [id])
+
+  @@map("booking_line_items")
+}
+
+model Payment {
+  id                String      @id @default(uuid()) @db.Uuid
+  bookingId         String      @db.Uuid @map("booking_id")
+  kind              PaymentKind
+  providerReference String?     @map("provider_reference")
+  amount            Int
+  currency          String      @default("USD")
+  idempotencyKey    String      @map("idempotency_key")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@unique([bookingId, idempotencyKey])
+  @@map("payments")
+}
+
+model AuditEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  bookingId String?  @db.Uuid @map("booking_id")
+  venueId   String?  @db.Uuid @map("venue_id")
+  actorId   String?  @db.Uuid @map("actor_id")
+  timestamp DateTime @default(now()) @db.Timestamptz
+  fromState String?  @map("from_state")
+  toState   String?  @map("to_state")
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  booking Booking? @relation(fields: [bookingId], references: [id])
+  venue   Venue?   @relation(fields: [venueId], references: [id])
+  actor   User?    @relation(fields: [actorId], references: [id])
+
+  @@map("audit_events")
+}
+
+model PaymentWebhookEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  chargeId   String   @map("charge_id")
+  eventType  String   @map("event_type")
+  payload    Json
+  occurredAt DateTime @db.Timestamptz @map("occurred_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([chargeId, eventType])
+  @@map("payment_webhook_events")
+}
+
+model CancellationPolicy {
+  id        String   @id @default(uuid()) @db.Uuid
+  venueId   String   @db.Uuid @map("venue_id")
+  name      String
+  rules     Json
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  venue Venue @relation(fields: [venueId], references: [id])
+
+  @@map("cancellation_policies")
+}
